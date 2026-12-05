@@ -1,0 +1,569 @@
+{
+  "entities": {
+    "ApplicantSummary": {
+      "title": "ApplicantSummary",
+      "description": "Operational applicant profile and adult eligibility state stored at /applicants/{uid}.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 100
+        },
+        "nationality": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 64
+        },
+        "currentCity": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80
+        },
+        "targetDubaiSector": {
+          "type": "string",
+          "enum": [
+            "hospitality_tourism",
+            "healthcare_nursing",
+            "construction_engineering",
+            "logistics_aviation",
+            "retail_customer_service",
+            "it_digital_services",
+            "finance_accounting",
+            "facilities_management"
+          ]
+        },
+        "experienceLevel": {
+          "type": "string",
+          "enum": ["entry", "mid", "senior", "executive"]
+        },
+        "isAdultConfirmed": {
+          "type": "boolean"
+        },
+        "adultEligibilityStatus": {
+          "type": "string",
+          "enum": ["verified_adult", "pending"]
+        },
+        "profileCompletionPercent": {
+          "type": "integer"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "uid",
+        "displayName",
+        "nationality",
+        "currentCity",
+        "targetDubaiSector",
+        "experienceLevel",
+        "isAdultConfirmed",
+        "adultEligibilityStatus",
+        "profileCompletionPercent",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ApplicantIdentity": {
+      "title": "ApplicantIdentity",
+      "description": "Isolated PII and adult age eligibility verification record stored at /applicants/{uid}/private/identity.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "fullName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 120
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "minLength": 5,
+          "maxLength": 160
+        },
+        "phoneNumber": {
+          "type": "string",
+          "minLength": 7,
+          "maxLength": 24,
+          "pattern": "^\\+?[0-9\\s\\-()]{7,24}$"
+        },
+        "dateOfBirth": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+        },
+        "passportStatus": {
+          "type": "string",
+          "enum": ["valid_passport", "renewal_in_progress", "not_yet_issued"]
+        },
+        "ethiopianRegion": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80
+        },
+        "isAdultConfirmed": {
+          "type": "boolean"
+        },
+        "ageYearsAtVerification": {
+          "type": "integer"
+        },
+        "eligibilityAttestedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "uid",
+        "fullName",
+        "email",
+        "phoneNumber",
+        "dateOfBirth",
+        "passportStatus",
+        "ethiopianRegion",
+        "isAdultConfirmed",
+        "ageYearsAtVerification",
+        "eligibilityAttestedAt",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "EducationRecord": {
+      "title": "EducationRecord",
+      "description": "Academic and vocational qualification record stored under /applicants/{uid}/educations/{educationId}.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "institution": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 140
+        },
+        "degreeLevel": {
+          "type": "string",
+          "enum": ["high_school", "diploma", "bachelor", "master", "doctorate", "vocational_tvet"]
+        },
+        "fieldOfStudy": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 140
+        },
+        "country": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80
+        },
+        "startYear": {
+          "type": "integer"
+        },
+        "endYear": {
+          "type": "integer"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "uid",
+        "institution",
+        "degreeLevel",
+        "fieldOfStudy",
+        "country",
+        "startYear",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ExperienceRecord": {
+      "title": "ExperienceRecord",
+      "description": "Work history record stored under /applicants/{uid}/experiences/{experienceId}.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "employer": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 140
+        },
+        "jobTitle": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 120
+        },
+        "location": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 100
+        },
+        "startDate": {
+          "type": "string",
+          "minLength": 7,
+          "maxLength": 10,
+          "pattern": "^[0-9]{4}-[0-9]{2}(-[0-9]{2})?$"
+        },
+        "endDate": {
+          "type": "string",
+          "minLength": 7,
+          "maxLength": 10,
+          "pattern": "^[0-9]{4}-[0-9]{2}(-[0-9]{2})?$"
+        },
+        "isCurrent": {
+          "type": "boolean"
+        },
+        "responsibilitiesSummary": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 1200
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "uid",
+        "employer",
+        "jobTitle",
+        "location",
+        "startDate",
+        "isCurrent",
+        "responsibilitiesSummary",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "SkillCredential": {
+      "title": "SkillCredential",
+      "description": "Skill or professional certificate stored under /applicants/{uid}/skills/{skillId}.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "category": {
+          "type": "string",
+          "enum": ["technical", "language", "certification", "trade", "soft_skill"]
+        },
+        "proficiency": {
+          "type": "string",
+          "enum": ["foundational", "intermediate", "advanced", "certified"]
+        },
+        "issuingBody": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "uid",
+        "name",
+        "category",
+        "proficiency",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "CvDocument": {
+      "title": "CvDocument",
+      "description": "Adult-verified CV metadata record stored under /applicants/{uid}/cvDocuments/{docId}.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "fileName": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 180
+        },
+        "mimeType": {
+          "type": "string",
+          "enum": [
+            "application/pdf",
+            "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+            "text/plain"
+          ]
+        },
+        "fileSizeBytes": {
+          "type": "integer"
+        },
+        "sourceType": {
+          "type": "string",
+          "enum": ["uploaded", "tailored_ai"]
+        },
+        "extractedTextExcerpt": {
+          "type": "string",
+          "maxLength": 4000
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "uid",
+        "fileName",
+        "mimeType",
+        "fileSizeBytes",
+        "sourceType",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "VerifiedJob": {
+      "title": "VerifiedJob",
+      "description": "Verified Dubai employment vacancy managed by platform administrators at /jobs/{jobId}.",
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 140
+        },
+        "employerName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 140
+        },
+        "emirate": {
+          "type": "string",
+          "enum": ["Dubai"]
+        },
+        "sector": {
+          "type": "string",
+          "enum": [
+            "hospitality_tourism",
+            "healthcare_nursing",
+            "construction_engineering",
+            "logistics_aviation",
+            "retail_customer_service",
+            "it_digital_services",
+            "finance_accounting",
+            "facilities_management"
+          ]
+        },
+        "verificationStatus": {
+          "type": "string",
+          "enum": ["verified", "under_review", "archived"]
+        },
+        "mohreLicenseRef": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 80
+        },
+        "sourceUrl": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 400
+        },
+        "salaryAedRange": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "requiredSkills": {
+          "type": "array"
+        },
+        "createdByUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "title",
+        "employerName",
+        "emirate",
+        "sector",
+        "verificationStatus",
+        "mohreLicenseRef",
+        "sourceUrl",
+        "createdByUid",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "JobApplication": {
+      "title": "JobApplication",
+      "description": "Authorized job application record requiring explicit applicant approval stored at /applications/{applicationId}.",
+      "type": "object",
+      "properties": {
+        "applicantUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "jobId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "jobTitle": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 140
+        },
+        "employerName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 140
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "draft",
+            "awaiting_approval",
+            "approved_by_applicant",
+            "submitted",
+            "interview",
+            "withdrawn",
+            "rejected"
+          ]
+        },
+        "applicantApproved": {
+          "type": "boolean"
+        },
+        "applicantApprovedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "compatibilityScore": {
+          "type": "integer"
+        },
+        "coverLetterSummary": {
+          "type": "string",
+          "maxLength": 3000
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "applicantUid",
+        "jobId",
+        "jobTitle",
+        "employerName",
+        "status",
+        "applicantApproved",
+        "compatibilityScore",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/applicants/{uid}": {
+      "schema": { "$ref": "#/entities/ApplicantSummary" },
+      "description": "Applicant operational summary and adult eligibility gate."
+    },
+    "/applicants/{uid}/private/identity": {
+      "schema": { "$ref": "#/entities/ApplicantIdentity" },
+      "description": "Strictly isolated applicant PII and date-of-birth eligibility proof."
+    },
+    "/applicants/{uid}/educations/{educationId}": {
+      "schema": { "$ref": "#/entities/EducationRecord" },
+      "description": "Applicant education and qualification history."
+    },
+    "/applicants/{uid}/experiences/{experienceId}": {
+      "schema": { "$ref": "#/entities/ExperienceRecord" },
+      "description": "Applicant work experience history."
+    },
+    "/applicants/{uid}/skills/{skillId}": {
+      "schema": { "$ref": "#/entities/SkillCredential" },
+      "description": "Applicant skills and professional certificates."
+    },
+    "/applicants/{uid}/cvDocuments/{docId}": {
+      "schema": { "$ref": "#/entities/CvDocument" },
+      "description": "CV metadata documents restricted to confirmed adult applicants."
+    },
+    "/jobs/{jobId}": {
+      "schema": { "$ref": "#/entities/VerifiedJob" },
+      "description": "Verified Dubai job listings managed exclusively by administrators."
+    },
+    "/applications/{applicationId}": {
+      "schema": { "$ref": "#/entities/JobApplication" },
+      "description": "Authorized job applications requiring explicit applicant approval."
+    }
+  }
+}

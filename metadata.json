@@ -1,0 +1,6 @@
+{
+  "name": "JOBBRIDGE AI",
+  "description": "AI-powered career intelligence platform helping adult Ethiopian jobseekers discover genuine Dubai employment opportunities, prepare truthful job-specific CVs, and manage authorized job applications.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
