@@ -1,11 +1,11 @@
 # JOBBRIDGE AI — Current Project Status
 
-- **Last Updated**: 2026-12-17 (`2026-12-17T15:42:00Z`)
+- **Last Updated**: 2026-12-17 (`2026-12-17T16:05:00Z`)
 - **Application**: JOBBRIDGE AI (`metadata.json` — adult Ethiopian-to-Dubai career intelligence platform)
 - **Firebase Project / Database**: `profound-camp-vfbwx` / `ai-studio-89b4f769-1303-44e8-8810-36b691ac1cf5`
 - **Dev Preview URL**: `https://ais-dev-7l4fdcdpcyjq2u7zmpwtuh-729940679626.europe-west2.run.app`
 - **Shared App URL**: `https://ais-pre-7l4fdcdpcyjq2u7zmpwtuh-729940679626.europe-west2.run.app`
-- **Latest External Review Reference**: `b8a6d66c4116e4ff3482f65ae8a0119ac4dc23df` (`syntax-ict/jobbridge-ai`, `main` — `NOT VERIFIED` locally due to absent `.git`)
+- **Latest External Review Reference**: `89b79482ce788461be249f3fad4ffbf5b20ca696` (`syntax-ict/jobbridge-ai`, `main` — `NOT VERIFIED` locally due to absent `.git`)
 
 ---
 
@@ -29,6 +29,7 @@ While earlier in-container build, linting, mocked HTTP boundary, and live Gemini
 | **Adult Eligibility Remediation Investigation** | Investigated `b9474757d78da0736aa1d48650354ae9f6b0f735` across `firestore.rules`, `applicantService.ts`, `RegistrationPage.tsx`, `eligibilityService.ts`, `apiRouter.ts`, and `authorization.ts`; proposed server-authoritative design (`docs/audits/ADULT-ELIGIBILITY-REMEDIATION.md`) | **Investigation Saved — Awaiting Review & Implementation Approval** |
 | **Firebase Admin & Zero-Budget Backend Feasibility** | Probed live preview ADC IAM (`HTTP 403`), recorded workspace SHA-256 parity manifest (`docs/audits/FIREBASE-ADMIN-FEASIBILITY.md`), and evaluated $0/mo backend/DB options (`docs/audits/ZERO-BUDGET-ARCHITECTURE-FEASIBILITY.md`) | **Investigation Saved — No Code Changed; Awaiting Review & Approval** |
 | **Architecture Validation Gate 1** | Independently validated Render Free (`750h/mo`, `512 MB`, corrected **`5 GB/mo` Hobby outbound bandwidth** -> Cloudflare Pages static offload required), standard Spark vs Starter Tier IAM & `iam.disableServiceAccountKeyCreation`, Gemini Unpaid vs Paid privacy terms, migration risks, and 9 security acceptance gates (`docs/audits/ARCHITECTURE-VALIDATION-GATE-1.md`) | **`CONDITIONAL PASS` — Implementation `NOT AUTHORIZED`; Awaiting ChatGPT Review** |
+| **Gate 2 — Production Architecture & Security Decision Review** | Evaluated Options A–D across Render Paid, Railway, Cloud Run, Cloudflare Pages, Firebase Spark vs Neon PostgreSQL (`Mermaid` architectures + 10-point DB comparison), full endpoint authorization matrix, Gemini Paid vs Unpaid privacy/18+ rules, 12-case `TEST-SEC` security test plan, and 8-phase migration/release roadmap (`docs/audits/GATE-2-PRODUCTION-ARCHITECTURE-REVIEW.md`) | **Completed — Production Requires Paid Runtime + Gemini Paid Services; Implementation `NOT AUTHORIZED`; Awaiting ChatGPT Review** |
 
 ---
 
@@ -55,4 +56,5 @@ While earlier in-container build, linting, mocked HTTP boundary, and live Gemini
 4. **`FS-LIVE-01`**: Runtime execution of all 17 `DIRTY_DOZEN_CASES` + cross-account Applicant A/B isolation against JDK Firestore Emulator or staging Auth sessions.
 5. **`API-LIVE-01`**: End-to-end `/api/*` verification using real Google-signed Firebase ID tokens for synthetic Applicant A, Applicant B, and Admin accounts.
 6. **`UI-BROWSER-01`**: Live headless Chromium/Playwright sweep at `1440px`, `1366px`, `768px`, `390px`, and `360px` verifying zero horizontal overflow and zero console/network errors.
-7. **`GATE-1-PREREQS`**: Confirm user-owned Spark project IAM (`iam.disableServiceAccountKeyCreation` absent) or pivot to Neon Free (`Option C`); enforce Cloudflare Pages static offload for Render `5 GB` Hobby cap; resolve Gemini Unpaid Services PII restriction before processing real applicant CVs (`docs/audits/ARCHITECTURE-VALIDATION-GATE-1.md`).
+7. **`GATE-1-PREREQS`**: Confirm user-owned Spark project IAM (`iam.disableServiceAccountKeyCreation` absent) or pivot to Neon (`Option D`); enforce Cloudflare Pages static offload for Render bandwidth cap; resolve Gemini Unpaid Services PII restriction before processing real applicant CVs (`docs/audits/ARCHITECTURE-VALIDATION-GATE-1.md`).
+8. **`GATE-2-SIGN-OFF`**: ChatGPT independent approval of **Gate 2** (`docs/audits/GATE-2-PRODUCTION-ARCHITECTURE-REVIEW.md`) selecting Production Stack (**Option B**: Render Paid + CF Pages + User-Owned Spark + Gemini Paid vs **Option D**: Render Paid + CF Pages + Firebase Auth + Neon Launch + Gemini Paid), approving 8-phase migration plan, and authorizing Phase 1–3 implementation.
