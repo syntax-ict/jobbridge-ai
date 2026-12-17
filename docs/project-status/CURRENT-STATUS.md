@@ -27,6 +27,7 @@ While earlier in-container build, linting, mocked HTTP boundary, and live Gemini
 | **Phase C — Gemini `503` Transient Fallback** | Extended `server/ai/structuredOutput.ts` (`shouldUseFallbackModel`) so transient `503` / `5xx` / timeout spikes fall back to `gemini25FlashCandidate`; added `AI-RESILIENCE-01` test; re-ran live `npm run pilot` (`8/8` steps passed) | **Completed & Verified** |
 | **Firestore Rules Deployment & Live REST Probe** | Deployed `firestore.rules` via `fax.DeployRules`; probed all 13 collections via unauthenticated Firestore REST API (`HTTP 403` confirmed on all 13 collections) | **Completed** *(Pre-remediation rules active; client self-attestation gap remains open)* |
 | **Adult Eligibility Remediation Investigation** | Investigated `b9474757d78da0736aa1d48650354ae9f6b0f735` across `firestore.rules`, `applicantService.ts`, `RegistrationPage.tsx`, `eligibilityService.ts`, `apiRouter.ts`, and `authorization.ts`; proposed server-authoritative design (`docs/audits/ADULT-ELIGIBILITY-REMEDIATION.md`) | **Investigation Saved — Awaiting Review & Implementation Approval** |
+| **Firebase Admin & Zero-Budget Backend Feasibility** | Probed live preview ADC IAM (`HTTP 403`), recorded workspace SHA-256 parity manifest (`docs/audits/FIREBASE-ADMIN-FEASIBILITY.md`), and evaluated $0/mo backend/DB options (`docs/audits/ZERO-BUDGET-ARCHITECTURE-FEASIBILITY.md`) | **Investigation Saved — No Code Changed; Awaiting Review & Approval** |
 
 ---
 
