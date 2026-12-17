@@ -1,6 +1,7 @@
 import {
   Briefcase,
   CheckCircle2,
+  ClipboardCheck,
   Compass,
   FileText,
   LayoutDashboard,
@@ -66,9 +67,15 @@ export const NAV_ITEMS: NavItemConfig[] = [
   },
   {
     id: 'applications',
-    label: 'Application Tracker',
+    label: 'Application Tracking',
     section: 'Applications',
     icon: Briefcase,
+  },
+  {
+    id: 'qa_evaluator',
+    label: 'QA Evaluator',
+    section: 'Governance',
+    icon: ClipboardCheck,
   },
   {
     id: 'admin',
@@ -109,8 +116,12 @@ export const MODULE_TITLES: Record<NavModuleId, { title: string; subtitle: strin
     subtitle: 'Role-specific document preparation based strictly on verified qualifications.',
   },
   applications: {
-    title: 'Authorized Application Tracker',
-    subtitle: 'Explicit applicant review and authorization required prior to every submission.',
+    title: 'Application Tracking Dashboard',
+    subtitle: 'Real-time Cloud Firestore tracking for applications, notes, and employer responses.',
+  },
+  qa_evaluator: {
+    title: 'Quality Assurance Evaluator',
+    subtitle: 'Read-only deterministic audit of vacancy evidence, eligibility, scoring, CV/letter accuracy, and submission proof.',
   },
   admin: {
     title: 'Administration & Compliance',

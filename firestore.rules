@@ -33,6 +33,10 @@ service cloud.firestore {
       return isVerifiedUser() && request.auth.uid == uid;
     }
 
+    function isSignedInSelf(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
     function isAdmin() {
       return isVerifiedUser() && (
         exists(/databases/$(database)/documents/admins/$(request.auth.uid)) ||
@@ -40,10 +44,11 @@ service cloud.firestore {
       );
     }
 
-    function isConfirmedAdultOwner(uid) {
+    function isConfirmedAdultApplicant(uid) {
       return isOwner(uid) &&
         exists(/databases/$(database)/documents/applicants/$(uid)) &&
-        get(/databases/$(database)/documents/applicants/$(uid)).data.isAdultConfirmed == true;
+        get(/databases/$(database)/documents/applicants/$(uid)).data.isAdultConfirmed == true &&
+        get(/databases/$(database)/documents/applicants/$(uid)).data.ageYearsAtVerification >= 18;
     }
 
     function isValidSector(sector) {
@@ -60,84 +65,135 @@ service cloud.firestore {
     }
 
     // --- Validation Blueprints ---
-    function isValidApplicantSummary(data, uid) {
+
+    function isValidUserAccount(data, uid) {
       return data.uid is string && data.uid == uid && isValidId(data.uid) &&
+        data.email is string && data.email.size() >= 5 && data.email.size() <= 160 &&
         data.displayName is string && data.displayName.size() >= 2 && data.displayName.size() <= 100 &&
-        data.nationality is string && data.nationality.size() >= 2 && data.nationality.size() <= 64 &&
-        data.currentCity is string && data.currentCity.size() >= 2 && data.currentCity.size() <= 80 &&
-        data.targetDubaiSector is string && isValidSector(data.targetDubaiSector) &&
-        data.experienceLevel is string && data.experienceLevel in ['entry', 'mid', 'senior', 'executive'] &&
-        data.isAdultConfirmed is bool && data.isAdultConfirmed == true &&
-        data.adultEligibilityStatus is string && data.adultEligibilityStatus == 'verified_adult' &&
-        data.profileCompletionPercent is int && data.profileCompletionPercent >= 0 && data.profileCompletionPercent <= 100 &&
+        data.role is string && data.role in ['applicant', 'admin'] &&
+        (!('accountStatus' in data) || (data.accountStatus is string && data.accountStatus in ['active', 'suspended'])) &&
+        data.emailVerified is bool &&
+        data.authProvider is string && data.authProvider in ['password', 'google.com'] &&
         data.createdAt is timestamp &&
         data.updatedAt is timestamp;
     }
 
-    function isValidApplicantIdentity(data, uid) {
+    function isValidApplicantProfile(data, uid) {
       return data.uid is string && data.uid == uid && isValidId(data.uid) &&
         data.fullName is string && data.fullName.size() >= 2 && data.fullName.size() <= 120 &&
+        data.displayName is string && data.displayName.size() >= 2 && data.displayName.size() <= 100 &&
         data.email is string && data.email.size() >= 5 && data.email.size() <= 160 &&
         data.phoneNumber is string && data.phoneNumber.size() >= 7 && data.phoneNumber.size() <= 24 &&
         data.phoneNumber.matches('^\\+?[0-9\\s\\-()]{7,24}$') &&
         data.dateOfBirth is string && data.dateOfBirth.size() == 10 &&
         data.dateOfBirth.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$') &&
-        data.passportStatus is string && data.passportStatus in ['valid_passport', 'renewal_in_progress', 'not_yet_issued'] &&
+        data.nationality is string && data.nationality.size() >= 2 && data.nationality.size() <= 64 &&
+        data.currentCountry is string && data.currentCountry.size() >= 2 && data.currentCountry.size() <= 80 &&
         data.ethiopianRegion is string && data.ethiopianRegion.size() >= 2 && data.ethiopianRegion.size() <= 80 &&
+        data.currentCity is string && data.currentCity.size() >= 2 && data.currentCity.size() <= 80 &&
+        data.passportStatus is string && data.passportStatus in ['valid_passport', 'renewal_in_progress', 'not_yet_issued'] &&
+        (!('portfolioUrl' in data) || (data.portfolioUrl is string && data.portfolioUrl.size() <= 300 && data.portfolioUrl.matches('^https?://.+$'))) &&
+        data.targetDubaiSector is string && isValidSector(data.targetDubaiSector) &&
+        data.desiredJobCategories is list && data.desiredJobCategories.size() >= 1 && data.desiredJobCategories.size() <= 8 &&
+        data.desiredJobCategories[0] is string && data.desiredJobCategories[0].size() <= 64 &&
+        data.salaryExpectationAed is string && data.salaryExpectationAed.size() >= 2 && data.salaryExpectationAed.size() <= 60 &&
+        data.preferredLocation is string && data.preferredLocation.size() >= 2 && data.preferredLocation.size() <= 100 &&
+        data.relocationReadiness is string && data.relocationReadiness in ['immediate', 'within_1_month', 'within_3_months', 'flexible'] &&
+        data.availability is string && data.availability in ['immediate', 'two_weeks', 'one_month', 'negotiable'] &&
+        data.workAuthorizationStatus is string && data.workAuthorizationStatus in ['requires_uae_employer_visa', 'valid_uae_residency', 'gcc_transfer_eligible'] &&
+        data.experienceLevel is string && data.experienceLevel in ['entry', 'mid', 'senior', 'executive'] &&
         data.isAdultConfirmed is bool && data.isAdultConfirmed == true &&
         data.ageYearsAtVerification is int && data.ageYearsAtVerification >= 18 && data.ageYearsAtVerification <= 100 &&
-        data.eligibilityAttestedAt is timestamp &&
+        data.adultEligibilityStatus is string && data.adultEligibilityStatus == 'verified_adult' &&
+        data.aiProcessingConsent is bool &&
+        data.aiConsentAcceptedAt is timestamp &&
+        (!('aiConsentRevokedAt' in data) || data.aiConsentRevokedAt is timestamp) &&
+        data.profileCompletionPercent is int && data.profileCompletionPercent >= 0 && data.profileCompletionPercent <= 100 &&
         data.createdAt is timestamp &&
         data.updatedAt is timestamp;
     }
 
-    function isValidEducation(data, uid) {
-      return data.uid is string && data.uid == uid && isValidId(data.uid) &&
+    function isValidEducation(data) {
+      return data.applicantUid is string && isValidId(data.applicantUid) &&
+        data.educationCategory is string && data.educationCategory in [
+          'tvet_level_1',
+          'tvet_level_2',
+          'tvet_level_3',
+          'tvet_level_4',
+          'tvet_level_5',
+          'certificate',
+          'diploma',
+          'bsc',
+          'msc',
+          'phd',
+          'professional_certification',
+          'short_course',
+          'high_school',
+          'practical_experience'
+        ] &&
         data.institution is string && data.institution.size() >= 2 && data.institution.size() <= 140 &&
-        data.degreeLevel is string && data.degreeLevel in ['high_school', 'diploma', 'bachelor', 'master', 'doctorate', 'vocational_tvet'] &&
+        data.qualification is string && data.qualification.size() >= 2 && data.qualification.size() <= 140 &&
         data.fieldOfStudy is string && data.fieldOfStudy.size() >= 2 && data.fieldOfStudy.size() <= 140 &&
         data.country is string && data.country.size() >= 2 && data.country.size() <= 80 &&
-        data.startYear is int && data.startYear >= 1950 && data.startYear <= 2035 &&
-        (!('endYear' in data) || (data.endYear is int && data.endYear >= data.startYear && data.endYear <= 2040)) &&
+        data.startDate is string && data.startDate.size() >= 4 && data.startDate.size() <= 10 &&
+        data.startDate.matches('^[0-9]{4}(-[0-9]{2}(-[0-9]{2})?)?$') &&
+        (!('graduationDate' in data) || (data.graduationDate is string && data.graduationDate.size() >= 4 && data.graduationDate.size() <= 10 && data.graduationDate.matches('^[0-9]{4}(-[0-9]{2}(-[0-9]{2})?)?$'))) &&
+        data.completionStatus is string && data.completionStatus in ['completed', 'in_progress', 'partial'] &&
         data.createdAt is timestamp &&
         data.updatedAt is timestamp;
     }
 
-    function isValidExperience(data, uid) {
-      return data.uid is string && data.uid == uid && isValidId(data.uid) &&
+    function isValidExperience(data) {
+      return data.applicantUid is string && isValidId(data.applicantUid) &&
         data.employer is string && data.employer.size() >= 2 && data.employer.size() <= 140 &&
         data.jobTitle is string && data.jobTitle.size() >= 2 && data.jobTitle.size() <= 120 &&
+        data.industry is string && data.industry.size() >= 2 && data.industry.size() <= 100 &&
         data.location is string && data.location.size() >= 2 && data.location.size() <= 100 &&
         data.startDate is string && data.startDate.size() >= 7 && data.startDate.size() <= 10 &&
         data.startDate.matches('^[0-9]{4}-[0-9]{2}(-[0-9]{2})?$') &&
         (!('endDate' in data) || (data.endDate is string && data.endDate.size() >= 7 && data.endDate.size() <= 10 && data.endDate.matches('^[0-9]{4}-[0-9]{2}(-[0-9]{2})?$'))) &&
         data.isCurrent is bool &&
         data.responsibilitiesSummary is string && data.responsibilitiesSummary.size() >= 10 && data.responsibilitiesSummary.size() <= 1200 &&
+        (!('achievements' in data) || (data.achievements is string && data.achievements.size() <= 1200)) &&
+        (!('toolsAndSystems' in data) || (data.toolsAndSystems is list && data.toolsAndSystems.size() <= 20 && (data.toolsAndSystems.size() == 0 || (data.toolsAndSystems[0] is string && data.toolsAndSystems[0].size() <= 60)))) &&
         data.createdAt is timestamp &&
         data.updatedAt is timestamp;
     }
 
-    function isValidSkill(data, uid) {
-      return data.uid is string && data.uid == uid && isValidId(data.uid) &&
+    function isValidSkill(data) {
+      return data.applicantUid is string && isValidId(data.applicantUid) &&
         data.name is string && data.name.size() >= 1 && data.name.size() <= 80 &&
-        data.category is string && data.category in ['technical', 'language', 'certification', 'trade', 'soft_skill'] &&
-        data.proficiency is string && data.proficiency in ['foundational', 'intermediate', 'advanced', 'certified'] &&
+        data.category is string && data.category in [
+          'technical',
+          'software',
+          'professional',
+          'language',
+          'certification',
+          'trade',
+          'soft_skill'
+        ] &&
+        data.proficiency is string && data.proficiency in [
+          'foundational',
+          'intermediate',
+          'advanced',
+          'certified',
+          'conversational',
+          'fluent',
+          'native'
+        ] &&
         (!('issuingBody' in data) || (data.issuingBody is string && data.issuingBody.size() <= 120)) &&
         data.createdAt is timestamp &&
         data.updatedAt is timestamp;
     }
 
-    function isValidCvDocument(data, uid) {
-      return data.uid is string && data.uid == uid && isValidId(data.uid) &&
-        data.fileName is string && data.fileName.size() >= 3 && data.fileName.size() <= 180 &&
-        data.mimeType is string && data.mimeType in [
-          'application/pdf',
-          'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-          'text/plain'
-        ] &&
-        data.fileSizeBytes is int && data.fileSizeBytes > 0 && data.fileSizeBytes <= 5242880 &&
-        data.sourceType is string && data.sourceType in ['uploaded', 'tailored_ai'] &&
-        (!('extractedTextExcerpt' in data) || (data.extractedTextExcerpt is string && data.extractedTextExcerpt.size() <= 4000)) &&
+    function isValidJobSource(data) {
+      return data.name is string && data.name.size() >= 2 && data.name.size() <= 120 &&
+        data.domain is string && data.domain.size() >= 4 && data.domain.size() <= 160 &&
+        data.licensingAuthority is string && data.licensingAuthority.size() >= 2 && data.licensingAuthority.size() <= 120 &&
+        data.status is string && data.status in ['active', 'paused', 'revoked'] &&
+        (!('adapterType' in data) || (data.adapterType is string && data.adapterType in ['official_employer_career_page', 'permitted_public_feed', 'admin_imported_url'])) &&
+        (!('feedOrCareerUrl' in data) || (data.feedOrCareerUrl is string && data.feedOrCareerUrl.size() >= 10 && data.feedOrCareerUrl.size() <= 400 && data.feedOrCareerUrl.matches('^https://.+$'))) &&
+        data.createdByUid is string && isValidId(data.createdByUid) &&
         data.createdAt is timestamp &&
         data.updatedAt is timestamp;
     }
@@ -146,40 +202,247 @@ service cloud.firestore {
       return data.title is string && data.title.size() >= 3 && data.title.size() <= 140 &&
         data.employerName is string && data.employerName.size() >= 2 && data.employerName.size() <= 140 &&
         data.emirate is string && data.emirate == 'Dubai' &&
+        data.location is string && data.location.size() >= 2 && data.location.size() <= 120 &&
         data.sector is string && isValidSector(data.sector) &&
+        data.sourceId is string && isValidId(data.sourceId) &&
+        data.sourceName is string && data.sourceName.size() >= 2 && data.sourceName.size() <= 140 &&
+        data.discoveryAdapter is string && data.discoveryAdapter in ['google_search_grounding', 'official_employer_career_page', 'permitted_public_feed', 'admin_imported_url'] &&
         data.verificationStatus is string && data.verificationStatus in ['verified', 'under_review', 'archived'] &&
         data.mohreLicenseRef is string && data.mohreLicenseRef.size() >= 3 && data.mohreLicenseRef.size() <= 80 &&
-        data.sourceUrl is string && data.sourceUrl.size() >= 10 && data.sourceUrl.size() <= 400 &&
+        data.sourceUrl is string && data.sourceUrl.size() >= 10 && data.sourceUrl.size() <= 400 && data.sourceUrl.matches('^https://.+$') &&
+        data.officialApplicationUrl is string && data.officialApplicationUrl.size() >= 10 && data.officialApplicationUrl.size() <= 400 && data.officialApplicationUrl.matches('^https://.+$') &&
+        data.description is string && data.description.size() >= 10 && data.description.size() <= 4000 &&
+        data.mandatoryRequirements is list && data.mandatoryRequirements.size() <= 20 &&
+        (data.mandatoryRequirements.size() == 0 || (data.mandatoryRequirements[0] is string && data.mandatoryRequirements[0].size() <= 240)) &&
+        data.preferredQualifications is list && data.preferredQualifications.size() <= 20 &&
+        (data.preferredQualifications.size() == 0 || (data.preferredQualifications[0] is string && data.preferredQualifications[0].size() <= 240)) &&
+        data.experienceRequirements is string && data.experienceRequirements.size() >= 2 && data.experienceRequirements.size() <= 300 &&
         (!('salaryAedRange' in data) || (data.salaryAedRange is string && data.salaryAedRange.size() <= 80)) &&
+        (!('postingDate' in data) || (data.postingDate is string && data.postingDate.size() <= 40)) &&
+        (!('closingDate' in data) || (data.closingDate is string && data.closingDate.size() <= 40)) &&
         (!('requiredSkills' in data) || (data.requiredSkills is list && data.requiredSkills.size() <= 20 && (data.requiredSkills.size() == 0 || (data.requiredSkills[0] is string && data.requiredSkills[0].size() <= 80)))) &&
+        data.sourceEvidence is string && data.sourceEvidence.size() >= 10 && data.sourceEvidence.size() <= 600 &&
+        (!('healthcareLicensingCheck' in data) || (data.healthcareLicensingCheck is string && data.healthcareLicensingCheck.size() <= 300)) &&
+        data.lastCheckedAt is string && data.lastCheckedAt.size() >= 10 && data.lastCheckedAt.size() <= 40 &&
         data.createdByUid is string && isValidId(data.createdByUid) &&
         data.createdAt is timestamp &&
         data.updatedAt is timestamp;
     }
 
-    function isValidApplication(data) {
+    function isValidJobMatch(data) {
       return data.applicantUid is string && isValidId(data.applicantUid) &&
         data.jobId is string && isValidId(data.jobId) &&
-        data.jobTitle is string && data.jobTitle.size() >= 3 && data.jobTitle.size() <= 140 &&
+        data.jobTitle is string && data.jobTitle.size() >= 2 && data.jobTitle.size() <= 140 &&
         data.employerName is string && data.employerName.size() >= 2 && data.employerName.size() <= 140 &&
-        data.status is string && data.status in ['draft', 'awaiting_approval', 'approved_by_applicant', 'submitted', 'interview', 'withdrawn', 'rejected'] &&
-        data.applicantApproved is bool &&
-        (!(data.status in ['approved_by_applicant', 'submitted', 'interview']) || (data.applicantApproved == true && ('applicantApprovedAt' in data) && data.applicantApprovedAt is timestamp)) &&
-        (!('applicantApprovedAt' in data) || data.applicantApprovedAt is timestamp) &&
-        data.compatibilityScore is int && data.compatibilityScore >= 0 && data.compatibilityScore <= 100 &&
-        (!('coverLetterSummary' in data) || (data.coverLetterSummary is string && data.coverLetterSummary.size() <= 3000)) &&
+        data.salaryDisplay is string && data.salaryDisplay.size() >= 2 && data.salaryDisplay.size() <= 80 &&
+        data.mandatoryRequirements is list && data.mandatoryRequirements.size() <= 20 &&
+        (data.mandatoryRequirements.size() == 0 || (data.mandatoryRequirements[0] is string && data.mandatoryRequirements[0].size() <= 240)) &&
+        data.requiredExperience is string && data.requiredExperience.size() >= 2 && data.requiredExperience.size() <= 300 &&
+        data.visaStatus is string && data.visaStatus in ['confirmed', 'unknown', 'rejected'] &&
+        data.nationalityStatus is string && data.nationalityStatus in ['confirmed', 'restricted', 'unknown'] &&
+        data.vacancyVerificationStatus is string && data.vacancyVerificationStatus.size() >= 2 && data.vacancyVerificationStatus.size() <= 120 &&
+        data.sourceUrl is string && data.sourceUrl.size() >= 10 && data.sourceUrl.size() <= 400 && data.sourceUrl.matches('^https://.+$') &&
+        data.officialApplicationUrl is string && data.officialApplicationUrl.size() >= 10 && data.officialApplicationUrl.size() <= 400 && data.officialApplicationUrl.matches('^https://.+$') &&
+        data.sourceEvidence is string && data.sourceEvidence.size() >= 10 && data.sourceEvidence.size() <= 600 &&
+        data.lastCheckedAt is string && data.lastCheckedAt.size() >= 10 && data.lastCheckedAt.size() <= 40 &&
+        data.skillsScore is int && data.skillsScore >= 0 && data.skillsScore <= 30 &&
+        data.experienceScore is int && data.experienceScore >= 0 && data.experienceScore <= 25 &&
+        data.educationCertificationsScore is int && data.educationCertificationsScore >= 0 && data.educationCertificationsScore <= 15 &&
+        data.industryDutiesScore is int && data.industryDutiesScore >= 0 && data.industryDutiesScore <= 15 &&
+        data.languageDigitalScore is int && data.languageDigitalScore >= 0 && data.languageDigitalScore <= 10 &&
+        data.salaryPreferencesScore is int && data.salaryPreferencesScore >= 0 && data.salaryPreferencesScore <= 5 &&
+        data.totalScore is int && data.totalScore >= 0 && data.totalScore <= 100 &&
+        data.totalScore == data.skillsScore + data.experienceScore + data.educationCertificationsScore + data.industryDutiesScore + data.languageDigitalScore + data.salaryPreferencesScore &&
+        data.hardEligibilityStatus is string && data.hardEligibilityStatus in ['eligible_confirmed', 'eligible_with_uncertainties', 'rejected'] &&
+        data.eligibilityLabel is string && data.eligibilityLabel.size() >= 3 && data.eligibilityLabel.size() <= 120 &&
+        data.vocationalDegreeExemptionApplied is bool &&
+        (!('rankPosition' in data) || (data.rankPosition is int && data.rankPosition >= 1 && data.rankPosition <= 10)) &&
+        data.relevantApplicantQualifications is list && data.relevantApplicantQualifications.size() <= 10 &&
+        (data.relevantApplicantQualifications.size() == 0 || (data.relevantApplicantQualifications[0] is string && data.relevantApplicantQualifications[0].size() <= 200)) &&
+        data.matchingExperience is list && data.matchingExperience.size() <= 10 &&
+        (data.matchingExperience.size() == 0 || (data.matchingExperience[0] is string && data.matchingExperience[0].size() <= 200)) &&
+        data.matchingSkills is list && data.matchingSkills.size() <= 20 &&
+        (data.matchingSkills.size() == 0 || (data.matchingSkills[0] is string && data.matchingSkills[0].size() <= 120)) &&
+        data.missingRequirements is list && data.missingRequirements.size() <= 15 &&
+        (data.missingRequirements.size() == 0 || (data.missingRequirements[0] is string && data.missingRequirements[0].size() <= 200)) &&
+        data.potentialWeaknesses is list && data.potentialWeaknesses.size() <= 10 &&
+        (data.potentialWeaknesses.size() == 0 || (data.potentialWeaknesses[0] is string && data.potentialWeaknesses[0].size() <= 240)) &&
+        data.eligibilityUncertainties is list && data.eligibilityUncertainties.size() <= 10 &&
+        (data.eligibilityUncertainties.size() == 0 || (data.eligibilityUncertainties[0] is string && data.eligibilityUncertainties[0].size() <= 240)) &&
+        !(data.hardEligibilityStatus == 'eligible_confirmed' && data.eligibilityUncertainties.size() > 0) &&
+        data.recommendation is string && data.recommendation.size() >= 5 && data.recommendation.size() <= 500 &&
+        data.matchedAt is string && data.matchedAt.size() >= 10 && data.matchedAt.size() <= 40 &&
         data.createdAt is timestamp &&
         data.updatedAt is timestamp;
     }
 
-    // --- Collection Rules ---
+    function isValidCvDocument(data) {
+      return data.applicantUid is string && isValidId(data.applicantUid) &&
+        data.fileName is string && data.fileName.size() >= 3 && data.fileName.size() <= 180 &&
+        data.mimeType is string && data.mimeType in [
+          'application/pdf',
+          'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+          'text/plain'
+        ] &&
+        data.fileSizeBytes is int && data.fileSizeBytes > 0 && data.fileSizeBytes <= 5242880 &&
+        data.sourceType is string && data.sourceType in ['uploaded_metadata', 'tailored_ai'] &&
+        (!('extractedTextExcerpt' in data) || (data.extractedTextExcerpt is string && data.extractedTextExcerpt.size() <= 4000)) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
 
+    function isValidApplication(data) {
+      return !('portalPassword' in data) &&
+        !('password' in data) &&
+        !('loginPassword' in data) &&
+        !('loginSecret' in data) &&
+        data.applicantUid is string && isValidId(data.applicantUid) &&
+        data.jobId is string && isValidId(data.jobId) &&
+        data.jobTitle is string && data.jobTitle.size() >= 3 && data.jobTitle.size() <= 140 &&
+        data.employerName is string && data.employerName.size() >= 2 && data.employerName.size() <= 140 &&
+        (!('jobSector' in data) || (data.jobSector is string && data.jobSector in [
+          'hospitality_tourism',
+          'healthcare_nursing',
+          'construction_engineering',
+          'logistics_aviation',
+          'retail_customer_service',
+          'it_digital_services',
+          'finance_accounting',
+          'facilities_management'
+        ])) &&
+        (!('officialApplicationUrl' in data) || (data.officialApplicationUrl is string && data.officialApplicationUrl.size() >= 10 && data.officialApplicationUrl.size() <= 400 && data.officialApplicationUrl.matches('^https://.+$'))) &&
+        data.status is string && data.status in [
+          'prepared',
+          'awaiting_approval',
+          'approved',
+          'submitted',
+          'submission_failed',
+          'interview_invited',
+          'rejected',
+          'withdrawn'
+        ] &&
+        data.applicantApproved is bool &&
+        (!(data.status in ['approved', 'submitted', 'interview_invited']) || (data.applicantApproved == true && ('applicantApprovedAt' in data) && data.applicantApprovedAt is timestamp)) &&
+        (!(data.status == 'submitted') || (('confirmedSubmittedAt' in data) && data.confirmedSubmittedAt is string && data.confirmedSubmittedAt.size() >= 10 && data.confirmedSubmittedAt.size() <= 40)) &&
+        (!('applicantApprovedAt' in data) || data.applicantApprovedAt is timestamp) &&
+        data.compatibilityScore is int && data.compatibilityScore >= 0 && data.compatibilityScore <= 100 &&
+        (!('cvDocumentId' in data) || (data.cvDocumentId is string && isValidId(data.cvDocumentId))) &&
+        (!('cvDocumentTitle' in data) || (data.cvDocumentTitle is string && data.cvDocumentTitle.size() >= 2 && data.cvDocumentTitle.size() <= 180)) &&
+        (!('cvSummarySnapshot' in data) || (data.cvSummarySnapshot is string && data.cvSummarySnapshot.size() <= 3000)) &&
+        (!('coverLetterSummary' in data) || (data.coverLetterSummary is string && data.coverLetterSummary.size() <= 3500)) &&
+        (!('sharedAnswersText' in data) || (data.sharedAnswersText is string && data.sharedAnswersText.size() <= 4000)) &&
+        (!('sharedApplicantSummary' in data) || (data.sharedApplicantSummary is string && data.sharedApplicantSummary.size() <= 2000)) &&
+        (!('attachedDocumentsSummary' in data) || (data.attachedDocumentsSummary is string && data.attachedDocumentsSummary.size() <= 500)) &&
+        (!('requiredFieldsValidated' in data) || data.requiredFieldsValidated is bool) &&
+        (!('submissionChannel' in data) || (data.submissionChannel is string && data.submissionChannel in ['official_integration', 'official_portal_manual', 'unsubmitted'])) &&
+        (!('applicationReferenceNumber' in data) || (data.applicationReferenceNumber is string && data.applicationReferenceNumber.size() >= 2 && data.applicationReferenceNumber.size() <= 120)) &&
+        (!('confirmedSubmittedAt' in data) || (data.confirmedSubmittedAt is string && data.confirmedSubmittedAt.size() <= 40)) &&
+        (!('submissionOutcomeNote' in data) || (data.submissionOutcomeNote is string && data.submissionOutcomeNote.size() <= 600)) &&
+        (!('applicantNotes' in data) || (data.applicantNotes is string && data.applicantNotes.size() <= 2000)) &&
+        (!('employerResponseNotes' in data) || (data.employerResponseNotes is list && data.employerResponseNotes.size() <= 20 && (data.employerResponseNotes.size() == 0 || (data.employerResponseNotes[0] is string && data.employerResponseNotes[0].size() <= 400)))) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidAuditLog(data) {
+      return data.actorUid is string && isValidId(data.actorUid) &&
+        data.actorRole is string && data.actorRole in ['applicant', 'admin'] &&
+        data.action is string && data.action.size() >= 3 && data.action.size() <= 80 &&
+        data.targetCollection is string && data.targetCollection.size() >= 2 && data.targetCollection.size() <= 64 &&
+        data.targetId is string && data.targetId.size() >= 1 && data.targetId.size() <= 128 &&
+        data.summary is string && data.summary.size() >= 3 && data.summary.size() <= 400 &&
+        data.createdAt is timestamp;
+    }
+
+    function isTriState(val) {
+      return val is string && val in ['confirmed', 'unknown', 'rejected'];
+    }
+
+    function isValidJobVerification(data) {
+      return data.jobId is string && isValidId(data.jobId) &&
+        data.verifiedByUid is string && isValidId(data.verifiedByUid) &&
+        data.verifiedByRole is string && data.verifiedByRole in ['applicant', 'admin'] &&
+        data.statedEmployerName is string && data.statedEmployerName.size() >= 2 && data.statedEmployerName.size() <= 140 &&
+        data.vacancyTitle is string && data.vacancyTitle.size() >= 2 && data.vacancyTitle.size() <= 140 &&
+        data.originalSourceUrl is string && data.originalSourceUrl.size() >= 10 && data.originalSourceUrl.size() <= 400 && data.originalSourceUrl.matches('^https://.+$') &&
+        data.officialApplicationUrl is string && data.officialApplicationUrl.size() >= 10 && data.officialApplicationUrl.size() <= 400 && data.officialApplicationUrl.matches('^https://.+$') &&
+        data.evidenceSourceTier is string && data.evidenceSourceTier in ['direct_employer_page', 'registered_official_source', 'third_party_portal', 'search_result_only'] &&
+        data.directEmployerEvidence is bool &&
+        data.pageFetchOutcome is string && data.pageFetchOutcome in ['fetched_ok', 'http_not_found', 'http_gone', 'blocked_by_website_policy', 'unreachable_or_timeout', 'search_result_only'] &&
+        data.websiteRestrictionEncountered is bool &&
+        isTriState(data.overallVerdict) &&
+        isTriState(data.employerStatus) &&
+        isTriState(data.titleStatus) &&
+        isTriState(data.locationStatus) &&
+        isTriState(data.listingActiveStatus) &&
+        isTriState(data.overseasApplicationsStatus) &&
+        isTriState(data.nationalityEligibilityStatus) &&
+        isTriState(data.ethiopianEligibilityStatus) &&
+        isTriState(data.visaSponsorshipStatus) &&
+        (!('postingDate' in data) || (data.postingDate is string && data.postingDate.size() <= 40)) &&
+        (!('closingDate' in data) || (data.closingDate is string && data.closingDate.size() <= 40)) &&
+        data.educationSummary is string && data.educationSummary.size() >= 3 && data.educationSummary.size() <= 400 &&
+        data.experienceSummary is string && data.experienceSummary.size() >= 3 && data.experienceSummary.size() <= 400 &&
+        data.verdictSummary is string && data.verdictSummary.size() >= 5 && data.verdictSummary.size() <= 500 &&
+        data.evidenceHighlights is list && data.evidenceHighlights.size() <= 8 &&
+        (data.evidenceHighlights.size() == 0 || (data.evidenceHighlights[0] is string && data.evidenceHighlights[0].size() <= 240)) &&
+        data.lastVerifiedAt is string && data.lastVerifiedAt.size() >= 10 && data.lastVerifiedAt.size() <= 40 &&
+        data.createdAt is timestamp;
+    }
+
+    // --- Trusted Admin Registry (Client Writes Strictly Blocked) ---
     match /admins/{adminUid} {
       allow get: if isValidId(adminUid) && (isOwner(adminUid) || isAdmin());
       allow list: if isAdmin();
       allow create, update, delete: if false;
     }
 
+    // --- 1. users ---
+    match /users/{uid} {
+      allow get: if isValidId(uid) && (isSignedInSelf(uid) || isAdmin());
+      allow list: if isAdmin() || (isSignedIn() && resource.data.uid == request.auth.uid);
+
+      allow create: if isValidId(uid) &&
+        isSignedInSelf(uid) &&
+        incoming().keys().hasAll([
+          'uid', 'email', 'displayName', 'role',
+          'emailVerified', 'authProvider', 'createdAt', 'updatedAt'
+        ]) &&
+        incoming().keys().hasOnly([
+          'uid', 'email', 'displayName', 'role',
+          'emailVerified', 'authProvider', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidUserAccount(incoming(), uid) &&
+        incoming().role == 'applicant' &&
+        incoming().emailVerified == request.auth.token.email_verified &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isValidId(uid) &&
+        isValidUserAccount(incoming(), uid) &&
+        incoming().uid == existing().uid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          (
+            isAdmin() &&
+            !(uid == request.auth.uid && ('accountStatus' in incoming()) && incoming().accountStatus == 'suspended')
+          ) ||
+          (
+            isSignedInSelf(uid) &&
+            incoming().role == existing().role &&
+            (!('accountStatus' in existing()) ? !('accountStatus' in incoming()) : incoming().accountStatus == existing().accountStatus) &&
+            incoming().emailVerified == request.auth.token.email_verified &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'displayName', 'emailVerified', 'updatedAt'
+            ])
+          )
+        );
+
+      allow delete: if isValidId(uid) && (isSignedInSelf(uid) || isAdmin());
+    }
+
+    // --- 2. applicants ---
     match /applicants/{uid} {
       allow get: if isValidId(uid) && (isOwner(uid) || isAdmin());
       allow list: if isAdmin() || (isVerifiedUser() && resource.data.uid == request.auth.uid);
@@ -187,257 +450,282 @@ service cloud.firestore {
       allow create: if isValidId(uid) &&
         isOwner(uid) &&
         incoming().keys().hasAll([
-          'uid', 'displayName', 'nationality', 'currentCity',
-          'targetDubaiSector', 'experienceLevel', 'isAdultConfirmed',
-          'adultEligibilityStatus', 'profileCompletionPercent',
-          'createdAt', 'updatedAt'
+          'uid', 'fullName', 'displayName', 'email', 'phoneNumber',
+          'dateOfBirth', 'nationality', 'currentCountry', 'ethiopianRegion', 'currentCity',
+          'passportStatus', 'targetDubaiSector', 'desiredJobCategories',
+          'salaryExpectationAed', 'preferredLocation', 'relocationReadiness',
+          'availability', 'workAuthorizationStatus', 'experienceLevel',
+          'isAdultConfirmed', 'ageYearsAtVerification', 'adultEligibilityStatus',
+          'aiProcessingConsent', 'aiConsentAcceptedAt',
+          'profileCompletionPercent', 'createdAt', 'updatedAt'
         ]) &&
         incoming().keys().hasOnly([
-          'uid', 'displayName', 'nationality', 'currentCity',
-          'targetDubaiSector', 'experienceLevel', 'isAdultConfirmed',
-          'adultEligibilityStatus', 'profileCompletionPercent',
-          'createdAt', 'updatedAt'
+          'uid', 'fullName', 'displayName', 'email', 'phoneNumber',
+          'dateOfBirth', 'nationality', 'currentCountry', 'ethiopianRegion', 'currentCity',
+          'passportStatus', 'portfolioUrl', 'targetDubaiSector', 'desiredJobCategories',
+          'salaryExpectationAed', 'preferredLocation', 'relocationReadiness',
+          'availability', 'workAuthorizationStatus', 'experienceLevel',
+          'isAdultConfirmed', 'ageYearsAtVerification', 'adultEligibilityStatus',
+          'aiProcessingConsent', 'aiConsentAcceptedAt',
+          'profileCompletionPercent', 'createdAt', 'updatedAt'
         ]) &&
-        isValidApplicantSummary(incoming(), uid) &&
+        isValidApplicantProfile(incoming(), uid) &&
+        incoming().aiProcessingConsent == true &&
+        incoming().aiConsentAcceptedAt == request.time &&
         incoming().createdAt == request.time &&
         incoming().updatedAt == request.time;
 
       allow update: if isValidId(uid) &&
-        isValidApplicantSummary(incoming(), uid) &&
+        isValidApplicantProfile(incoming(), uid) &&
         incoming().uid == existing().uid &&
         incoming().createdAt == existing().createdAt &&
+        incoming().dateOfBirth == existing().dateOfBirth &&
+        incoming().ageYearsAtVerification == existing().ageYearsAtVerification &&
         incoming().updatedAt == request.time &&
+        (
+          !incoming().diff(existing()).affectedKeys().hasAny([
+            'aiProcessingConsent', 'aiConsentAcceptedAt', 'aiConsentRevokedAt'
+          ]) ||
+          (
+            incoming().aiProcessingConsent == true &&
+            incoming().aiConsentAcceptedAt == request.time &&
+            (!('aiConsentRevokedAt' in existing())
+              ? !('aiConsentRevokedAt' in incoming())
+              : incoming().aiConsentRevokedAt == existing().aiConsentRevokedAt)
+          ) ||
+          (
+            incoming().aiProcessingConsent == false &&
+            incoming().aiConsentAcceptedAt == existing().aiConsentAcceptedAt &&
+            incoming().aiConsentRevokedAt == request.time
+          )
+        ) &&
         (
           isAdmin() ||
           (
             isOwner(uid) &&
             incoming().diff(existing()).affectedKeys().hasOnly([
-              'displayName', 'nationality', 'currentCity',
-              'targetDubaiSector', 'experienceLevel',
+              'fullName', 'displayName', 'email', 'phoneNumber',
+              'nationality', 'currentCountry', 'ethiopianRegion', 'currentCity',
+              'passportStatus', 'portfolioUrl', 'targetDubaiSector', 'desiredJobCategories',
+              'salaryExpectationAed', 'preferredLocation', 'relocationReadiness',
+              'availability', 'workAuthorizationStatus', 'experienceLevel',
+              'aiProcessingConsent', 'aiConsentAcceptedAt', 'aiConsentRevokedAt',
               'profileCompletionPercent', 'updatedAt'
             ])
           )
         );
 
-      allow delete: if isValidId(uid) && isAdmin();
-
-      // Strictly Isolated PII & Age Eligibility Verification
-      match /private/identity {
-        allow get: if isValidId(uid) && (isOwner(uid) || isAdmin());
-        allow list: if false;
-
-        allow create: if isValidId(uid) &&
-          isOwner(uid) &&
-          incoming().keys().hasAll([
-            'uid', 'fullName', 'email', 'phoneNumber', 'dateOfBirth',
-            'passportStatus', 'ethiopianRegion', 'isAdultConfirmed',
-            'ageYearsAtVerification', 'eligibilityAttestedAt',
-            'createdAt', 'updatedAt'
-          ]) &&
-          incoming().keys().hasOnly([
-            'uid', 'fullName', 'email', 'phoneNumber', 'dateOfBirth',
-            'passportStatus', 'ethiopianRegion', 'isAdultConfirmed',
-            'ageYearsAtVerification', 'eligibilityAttestedAt',
-            'createdAt', 'updatedAt'
-          ]) &&
-          isValidApplicantIdentity(incoming(), uid) &&
-          incoming().eligibilityAttestedAt == request.time &&
-          incoming().createdAt == request.time &&
-          incoming().updatedAt == request.time;
-
-        allow update: if isValidId(uid) &&
-          isValidApplicantIdentity(incoming(), uid) &&
-          incoming().uid == existing().uid &&
-          incoming().createdAt == existing().createdAt &&
-          incoming().eligibilityAttestedAt == existing().eligibilityAttestedAt &&
-          incoming().dateOfBirth == existing().dateOfBirth &&
-          incoming().updatedAt == request.time &&
-          (
-            isAdmin() ||
-            (
-              isOwner(uid) &&
-              incoming().diff(existing()).affectedKeys().hasOnly([
-                'fullName', 'email', 'phoneNumber', 'passportStatus',
-                'ethiopianRegion', 'updatedAt'
-              ])
-            )
-          );
-
-        allow delete: if false;
-      }
-
-      match /educations/{educationId} {
-        allow get: if isValidId(uid) && isValidId(educationId) && (isOwner(uid) || isAdmin());
-        allow list: if isValidId(uid) && (isOwner(uid) || isAdmin()) && resource.data.uid == uid;
-
-        allow create: if isValidId(uid) && isValidId(educationId) &&
-          isConfirmedAdultOwner(uid) &&
-          incoming().keys().hasAll([
-            'uid', 'institution', 'degreeLevel', 'fieldOfStudy',
-            'country', 'startYear', 'createdAt', 'updatedAt'
-          ]) &&
-          incoming().keys().hasOnly([
-            'uid', 'institution', 'degreeLevel', 'fieldOfStudy',
-            'country', 'startYear', 'endYear', 'createdAt', 'updatedAt'
-          ]) &&
-          isValidEducation(incoming(), uid) &&
-          incoming().createdAt == request.time &&
-          incoming().updatedAt == request.time;
-
-        allow update: if isValidId(uid) && isValidId(educationId) &&
-          isValidEducation(incoming(), uid) &&
-          incoming().uid == existing().uid &&
-          incoming().createdAt == existing().createdAt &&
-          incoming().updatedAt == request.time &&
-          (
-            isAdmin() ||
-            (
-              isConfirmedAdultOwner(uid) &&
-              incoming().diff(existing()).affectedKeys().hasOnly([
-                'institution', 'degreeLevel', 'fieldOfStudy',
-                'country', 'startYear', 'endYear', 'updatedAt'
-              ])
-            )
-          );
-
-        allow delete: if isValidId(uid) && isValidId(educationId) && (isOwner(uid) || isAdmin());
-      }
-
-      match /experiences/{experienceId} {
-        allow get: if isValidId(uid) && isValidId(experienceId) && (isOwner(uid) || isAdmin());
-        allow list: if isValidId(uid) && (isOwner(uid) || isAdmin()) && resource.data.uid == uid;
-
-        allow create: if isValidId(uid) && isValidId(experienceId) &&
-          isConfirmedAdultOwner(uid) &&
-          incoming().keys().hasAll([
-            'uid', 'employer', 'jobTitle', 'location', 'startDate',
-            'isCurrent', 'responsibilitiesSummary', 'createdAt', 'updatedAt'
-          ]) &&
-          incoming().keys().hasOnly([
-            'uid', 'employer', 'jobTitle', 'location', 'startDate',
-            'endDate', 'isCurrent', 'responsibilitiesSummary',
-            'createdAt', 'updatedAt'
-          ]) &&
-          isValidExperience(incoming(), uid) &&
-          incoming().createdAt == request.time &&
-          incoming().updatedAt == request.time;
-
-        allow update: if isValidId(uid) && isValidId(experienceId) &&
-          isValidExperience(incoming(), uid) &&
-          incoming().uid == existing().uid &&
-          incoming().createdAt == existing().createdAt &&
-          incoming().updatedAt == request.time &&
-          (
-            isAdmin() ||
-            (
-              isConfirmedAdultOwner(uid) &&
-              incoming().diff(existing()).affectedKeys().hasOnly([
-                'employer', 'jobTitle', 'location', 'startDate',
-                'endDate', 'isCurrent', 'responsibilitiesSummary', 'updatedAt'
-              ])
-            )
-          );
-
-        allow delete: if isValidId(uid) && isValidId(experienceId) && (isOwner(uid) || isAdmin());
-      }
-
-      match /skills/{skillId} {
-        allow get: if isValidId(uid) && isValidId(skillId) && (isOwner(uid) || isAdmin());
-        allow list: if isValidId(uid) && (isOwner(uid) || isAdmin()) && resource.data.uid == uid;
-
-        allow create: if isValidId(uid) && isValidId(skillId) &&
-          isConfirmedAdultOwner(uid) &&
-          incoming().keys().hasAll([
-            'uid', 'name', 'category', 'proficiency', 'createdAt', 'updatedAt'
-          ]) &&
-          incoming().keys().hasOnly([
-            'uid', 'name', 'category', 'proficiency', 'issuingBody', 'createdAt', 'updatedAt'
-          ]) &&
-          isValidSkill(incoming(), uid) &&
-          incoming().createdAt == request.time &&
-          incoming().updatedAt == request.time;
-
-        allow update: if isValidId(uid) && isValidId(skillId) &&
-          isValidSkill(incoming(), uid) &&
-          incoming().uid == existing().uid &&
-          incoming().createdAt == existing().createdAt &&
-          incoming().updatedAt == request.time &&
-          (
-            isAdmin() ||
-            (
-              isConfirmedAdultOwner(uid) &&
-              incoming().diff(existing()).affectedKeys().hasOnly([
-                'name', 'category', 'proficiency', 'issuingBody', 'updatedAt'
-              ])
-            )
-          );
-
-        allow delete: if isValidId(uid) && isValidId(skillId) && (isOwner(uid) || isAdmin());
-      }
-
-      // CV Metadata Collection - Strictly gated by Confirmed Adult Gate
-      match /cvDocuments/{docId} {
-        allow get: if isValidId(uid) && isValidId(docId) && (isOwner(uid) || isAdmin());
-        allow list: if isValidId(uid) && (isOwner(uid) || isAdmin()) && resource.data.uid == uid;
-
-        allow create: if isValidId(uid) && isValidId(docId) &&
-          isConfirmedAdultOwner(uid) &&
-          incoming().keys().hasAll([
-            'uid', 'fileName', 'mimeType', 'fileSizeBytes',
-            'sourceType', 'createdAt', 'updatedAt'
-          ]) &&
-          incoming().keys().hasOnly([
-            'uid', 'fileName', 'mimeType', 'fileSizeBytes',
-            'sourceType', 'extractedTextExcerpt', 'createdAt', 'updatedAt'
-          ]) &&
-          isValidCvDocument(incoming(), uid) &&
-          incoming().createdAt == request.time &&
-          incoming().updatedAt == request.time;
-
-        allow update: if isValidId(uid) && isValidId(docId) &&
-          isValidCvDocument(incoming(), uid) &&
-          incoming().uid == existing().uid &&
-          incoming().createdAt == existing().createdAt &&
-          incoming().updatedAt == request.time &&
-          (
-            isAdmin() ||
-            (
-              isConfirmedAdultOwner(uid) &&
-              incoming().diff(existing()).affectedKeys().hasOnly([
-                'fileName', 'extractedTextExcerpt', 'updatedAt'
-              ])
-            )
-          );
-
-        allow delete: if isValidId(uid) && isValidId(docId) && (isOwner(uid) || isAdmin());
-      }
+      allow delete: if isValidId(uid) && (isOwner(uid) || isAdmin());
     }
 
-    // --- Verified Dubai Vacancies (Admin Managed Only) ---
-    match /jobs/{jobId} {
-      allow get: if isValidId(jobId) && (
-        isAdmin() ||
-        (isVerifiedUser() && resource.data.verificationStatus == 'verified')
-      );
-      allow list: if isAdmin() || (isVerifiedUser() && resource.data.verificationStatus == 'verified');
+    // --- 3. education ---
+    match /education/{educationId} {
+      allow get: if isValidId(educationId) && (isAdmin() || (isVerifiedUser() && resource.data.applicantUid == request.auth.uid));
+      allow list: if isAdmin() || (isVerifiedUser() && resource.data.applicantUid == request.auth.uid);
 
-      allow create: if isValidId(jobId) &&
+      allow create: if isValidId(educationId) &&
+        isConfirmedAdultApplicant(request.auth.uid) &&
+        incoming().applicantUid == request.auth.uid &&
+        incoming().keys().hasAll([
+          'applicantUid', 'educationCategory', 'institution', 'qualification',
+          'fieldOfStudy', 'country', 'startDate', 'completionStatus',
+          'createdAt', 'updatedAt'
+        ]) &&
+        incoming().keys().hasOnly([
+          'applicantUid', 'educationCategory', 'institution', 'qualification',
+          'fieldOfStudy', 'country', 'startDate', 'graduationDate',
+          'completionStatus', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidEducation(incoming()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isValidId(educationId) &&
+        isValidEducation(incoming()) &&
+        incoming().applicantUid == existing().applicantUid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          isAdmin() ||
+          (
+            isConfirmedAdultApplicant(existing().applicantUid) &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'educationCategory', 'institution', 'qualification',
+              'fieldOfStudy', 'country', 'startDate', 'graduationDate',
+              'completionStatus', 'updatedAt'
+            ])
+          )
+        );
+
+      allow delete: if isValidId(educationId) && (isAdmin() || (isVerifiedUser() && resource.data.applicantUid == request.auth.uid));
+    }
+
+    // --- 4. experience ---
+    match /experience/{experienceId} {
+      allow get: if isValidId(experienceId) && (isAdmin() || (isVerifiedUser() && resource.data.applicantUid == request.auth.uid));
+      allow list: if isAdmin() || (isVerifiedUser() && resource.data.applicantUid == request.auth.uid);
+
+      allow create: if isValidId(experienceId) &&
+        isConfirmedAdultApplicant(request.auth.uid) &&
+        incoming().applicantUid == request.auth.uid &&
+        incoming().keys().hasAll([
+          'applicantUid', 'employer', 'jobTitle', 'industry', 'location',
+          'startDate', 'isCurrent', 'responsibilitiesSummary',
+          'createdAt', 'updatedAt'
+        ]) &&
+        incoming().keys().hasOnly([
+          'applicantUid', 'employer', 'jobTitle', 'industry', 'location',
+          'startDate', 'endDate', 'isCurrent', 'responsibilitiesSummary',
+          'achievements', 'toolsAndSystems', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidExperience(incoming()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isValidId(experienceId) &&
+        isValidExperience(incoming()) &&
+        incoming().applicantUid == existing().applicantUid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          isAdmin() ||
+          (
+            isConfirmedAdultApplicant(existing().applicantUid) &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'employer', 'jobTitle', 'industry', 'location', 'startDate',
+              'endDate', 'isCurrent', 'responsibilitiesSummary',
+              'achievements', 'toolsAndSystems', 'updatedAt'
+            ])
+          )
+        );
+
+      allow delete: if isValidId(experienceId) && (isAdmin() || (isVerifiedUser() && resource.data.applicantUid == request.auth.uid));
+    }
+
+    // --- 5. skills ---
+    match /skills/{skillId} {
+      allow get: if isValidId(skillId) && (isAdmin() || (isVerifiedUser() && resource.data.applicantUid == request.auth.uid));
+      allow list: if isAdmin() || (isVerifiedUser() && resource.data.applicantUid == request.auth.uid);
+
+      allow create: if isValidId(skillId) &&
+        isConfirmedAdultApplicant(request.auth.uid) &&
+        incoming().applicantUid == request.auth.uid &&
+        incoming().keys().hasAll([
+          'applicantUid', 'name', 'category', 'proficiency', 'createdAt', 'updatedAt'
+        ]) &&
+        incoming().keys().hasOnly([
+          'applicantUid', 'name', 'category', 'proficiency', 'issuingBody', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidSkill(incoming()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isValidId(skillId) &&
+        isValidSkill(incoming()) &&
+        incoming().applicantUid == existing().applicantUid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          isAdmin() ||
+          (
+            isConfirmedAdultApplicant(existing().applicantUid) &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'name', 'category', 'proficiency', 'issuingBody', 'updatedAt'
+            ])
+          )
+        );
+
+      allow delete: if isValidId(skillId) && (isAdmin() || (isVerifiedUser() && resource.data.applicantUid == request.auth.uid));
+    }
+
+    // --- 6. job_sources (Admin Managed) ---
+    match /job_sources/{sourceId} {
+      allow get: if isValidId(sourceId) && (isAdmin() || (isVerifiedUser() && resource.data.status == 'active'));
+      allow list: if isAdmin() || (isVerifiedUser() && resource.data.status == 'active');
+
+      allow create: if isValidId(sourceId) &&
         isAdmin() &&
         incoming().keys().hasAll([
-          'title', 'employerName', 'emirate', 'sector',
-          'verificationStatus', 'mohreLicenseRef', 'sourceUrl',
+          'name', 'domain', 'licensingAuthority', 'status',
           'createdByUid', 'createdAt', 'updatedAt'
         ]) &&
         incoming().keys().hasOnly([
-          'title', 'employerName', 'emirate', 'sector',
-          'verificationStatus', 'mohreLicenseRef', 'sourceUrl',
-          'salaryAedRange', 'requiredSkills', 'createdByUid',
-          'createdAt', 'updatedAt'
+          'name', 'domain', 'licensingAuthority', 'status',
+          'adapterType', 'feedOrCareerUrl',
+          'createdByUid', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidJobSource(incoming()) &&
+        incoming().createdByUid == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isValidId(sourceId) &&
+        isAdmin() &&
+        isValidJobSource(incoming()) &&
+        incoming().createdByUid == existing().createdByUid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'name', 'domain', 'licensingAuthority', 'status',
+          'adapterType', 'feedOrCareerUrl', 'updatedAt'
+        ]);
+
+      allow delete: if isValidId(sourceId) && isAdmin();
+    }
+
+    // --- 7. jobs (Admin Verified Directory + Applicant Under-Review Discovery Submissions) ---
+    match /jobs/{jobId} {
+      allow get: if isValidId(jobId) && (
+        isAdmin() ||
+        (isVerifiedUser() && (
+          resource.data.verificationStatus == 'verified' ||
+          (resource.data.verificationStatus == 'under_review' && resource.data.createdByUid == request.auth.uid)
+        ))
+      );
+      allow list: if isAdmin() || (isVerifiedUser() && (
+        resource.data.verificationStatus == 'verified' ||
+        (resource.data.verificationStatus == 'under_review' && resource.data.createdByUid == request.auth.uid)
+      ));
+
+      allow create: if isValidId(jobId) &&
+        incoming().keys().hasAll([
+          'title', 'employerName', 'emirate', 'location', 'sector', 'sourceId',
+          'sourceName', 'discoveryAdapter', 'verificationStatus', 'mohreLicenseRef',
+          'sourceUrl', 'officialApplicationUrl', 'description',
+          'mandatoryRequirements', 'preferredQualifications', 'experienceRequirements',
+          'sourceEvidence', 'lastCheckedAt', 'createdByUid', 'createdAt', 'updatedAt'
+        ]) &&
+        incoming().keys().hasOnly([
+          'title', 'employerName', 'emirate', 'location', 'sector', 'sourceId',
+          'sourceName', 'discoveryAdapter', 'verificationStatus', 'mohreLicenseRef',
+          'sourceUrl', 'officialApplicationUrl', 'description',
+          'mandatoryRequirements', 'preferredQualifications', 'experienceRequirements',
+          'salaryAedRange', 'postingDate', 'closingDate', 'requiredSkills',
+          'sourceEvidence', 'healthcareLicensingCheck', 'lastCheckedAt',
+          'createdByUid', 'createdAt', 'updatedAt'
         ]) &&
         isValidVerifiedJob(incoming()) &&
         incoming().createdByUid == request.auth.uid &&
         incoming().createdAt == request.time &&
-        incoming().updatedAt == request.time;
+        incoming().updatedAt == request.time &&
+        (
+          (
+            isAdmin() &&
+            (
+              incoming().sourceId == 'google_search_grounding' ||
+              incoming().sourceId == 'admin_imported_url' ||
+              exists(/databases/$(database)/documents/job_sources/$(incoming().sourceId))
+            )
+          ) ||
+          (
+            isConfirmedAdultApplicant(request.auth.uid) &&
+            incoming().verificationStatus == 'under_review' &&
+            (
+              (incoming().discoveryAdapter == 'google_search_grounding' && incoming().sourceId == 'google_search_grounding') ||
+              exists(/databases/$(database)/documents/job_sources/$(incoming().sourceId))
+            )
+          )
+        );
 
       allow update: if isValidId(jobId) &&
         isAdmin() &&
@@ -446,15 +734,117 @@ service cloud.firestore {
         incoming().createdAt == existing().createdAt &&
         incoming().updatedAt == request.time &&
         incoming().diff(existing()).affectedKeys().hasOnly([
-          'title', 'employerName', 'sector', 'verificationStatus',
-          'mohreLicenseRef', 'sourceUrl', 'salaryAedRange',
-          'requiredSkills', 'updatedAt'
+          'title', 'employerName', 'location', 'sector', 'sourceId', 'sourceName',
+          'discoveryAdapter', 'verificationStatus', 'mohreLicenseRef', 'sourceUrl',
+          'officialApplicationUrl', 'description', 'mandatoryRequirements',
+          'preferredQualifications', 'experienceRequirements', 'salaryAedRange',
+          'postingDate', 'closingDate', 'requiredSkills', 'sourceEvidence',
+          'healthcareLicensingCheck', 'lastCheckedAt', 'updatedAt'
         ]);
 
       allow delete: if isValidId(jobId) && isAdmin();
     }
 
-    // --- Authorized Job Applications (Explicit Applicant Approval Required) ---
+    // --- 8. job_matches (Applicant-Scoped Deterministic Matches) ---
+    match /job_matches/{matchId} {
+      allow get: if isValidId(matchId) && (isAdmin() || (isVerifiedUser() && resource.data.applicantUid == request.auth.uid));
+      allow list: if isAdmin() || (isVerifiedUser() && resource.data.applicantUid == request.auth.uid);
+
+      allow create: if isValidId(matchId) &&
+        isConfirmedAdultApplicant(request.auth.uid) &&
+        incoming().applicantUid == request.auth.uid &&
+        incoming().keys().hasAll([
+          'applicantUid', 'jobId', 'jobTitle', 'employerName',
+          'salaryDisplay', 'mandatoryRequirements', 'requiredExperience',
+          'visaStatus', 'nationalityStatus', 'vacancyVerificationStatus',
+          'sourceUrl', 'officialApplicationUrl', 'sourceEvidence', 'lastCheckedAt',
+          'totalScore', 'skillsScore', 'experienceScore', 'educationCertificationsScore',
+          'industryDutiesScore', 'languageDigitalScore', 'salaryPreferencesScore',
+          'hardEligibilityStatus', 'eligibilityLabel', 'vocationalDegreeExemptionApplied',
+          'relevantApplicantQualifications', 'matchingExperience', 'matchingSkills',
+          'missingRequirements', 'potentialWeaknesses', 'eligibilityUncertainties',
+          'recommendation', 'matchedAt', 'createdAt', 'updatedAt'
+        ]) &&
+        incoming().keys().hasOnly([
+          'applicantUid', 'jobId', 'jobTitle', 'employerName',
+          'salaryDisplay', 'mandatoryRequirements', 'requiredExperience',
+          'visaStatus', 'nationalityStatus', 'vacancyVerificationStatus',
+          'sourceUrl', 'officialApplicationUrl', 'sourceEvidence', 'lastCheckedAt',
+          'totalScore', 'skillsScore', 'experienceScore', 'educationCertificationsScore',
+          'industryDutiesScore', 'languageDigitalScore', 'salaryPreferencesScore',
+          'hardEligibilityStatus', 'eligibilityLabel', 'vocationalDegreeExemptionApplied',
+          'rankPosition', 'relevantApplicantQualifications', 'matchingExperience',
+          'matchingSkills', 'missingRequirements', 'potentialWeaknesses',
+          'eligibilityUncertainties', 'recommendation', 'matchedAt', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidJobMatch(incoming()) &&
+        exists(/databases/$(database)/documents/jobs/$(incoming().jobId)) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isValidId(matchId) &&
+        isValidJobMatch(incoming()) &&
+        incoming().applicantUid == existing().applicantUid &&
+        incoming().jobId == existing().jobId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          isAdmin() ||
+          (
+            isConfirmedAdultApplicant(existing().applicantUid) &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'jobTitle', 'employerName',
+              'salaryDisplay', 'mandatoryRequirements', 'requiredExperience',
+              'visaStatus', 'nationalityStatus', 'vacancyVerificationStatus',
+              'sourceUrl', 'officialApplicationUrl',
+              'sourceEvidence', 'lastCheckedAt', 'totalScore', 'skillsScore',
+              'experienceScore', 'educationCertificationsScore', 'industryDutiesScore',
+              'languageDigitalScore', 'salaryPreferencesScore', 'hardEligibilityStatus',
+              'eligibilityLabel', 'vocationalDegreeExemptionApplied', 'rankPosition',
+              'relevantApplicantQualifications', 'matchingExperience', 'matchingSkills',
+              'missingRequirements', 'potentialWeaknesses', 'eligibilityUncertainties',
+              'recommendation', 'matchedAt', 'updatedAt'
+            ])
+          )
+        );
+
+      allow delete: if isValidId(matchId) && (isAdmin() || (isVerifiedUser() && resource.data.applicantUid == request.auth.uid));
+    }
+
+    // --- 9. cv_documents (Owner-Only Private Applicant Records; Admins Excluded) ---
+    match /cv_documents/{docId} {
+      allow get: if isValidId(docId) && isVerifiedUser() && resource.data.applicantUid == request.auth.uid;
+      allow list: if isVerifiedUser() && resource.data.applicantUid == request.auth.uid;
+
+      allow create: if isValidId(docId) &&
+        isConfirmedAdultApplicant(request.auth.uid) &&
+        incoming().applicantUid == request.auth.uid &&
+        incoming().keys().hasAll([
+          'applicantUid', 'fileName', 'mimeType', 'fileSizeBytes',
+          'sourceType', 'createdAt', 'updatedAt'
+        ]) &&
+        incoming().keys().hasOnly([
+          'applicantUid', 'fileName', 'mimeType', 'fileSizeBytes',
+          'sourceType', 'extractedTextExcerpt', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidCvDocument(incoming()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isValidId(docId) &&
+        isValidCvDocument(incoming()) &&
+        incoming().applicantUid == existing().applicantUid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        isConfirmedAdultApplicant(existing().applicantUid) &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'fileName', 'extractedTextExcerpt', 'updatedAt'
+        ]);
+
+      allow delete: if isValidId(docId) && isVerifiedUser() && resource.data.applicantUid == request.auth.uid;
+    }
+
+    // --- 10. applications (Explicit Applicant Approval Required) ---
     match /applications/{applicationId} {
       allow get: if isValidId(applicationId) && (
         isAdmin() ||
@@ -463,20 +853,25 @@ service cloud.firestore {
       allow list: if isAdmin() || (isVerifiedUser() && resource.data.applicantUid == request.auth.uid);
 
       allow create: if isValidId(applicationId) &&
-        isConfirmedAdultOwner(incoming().applicantUid) &&
+        isConfirmedAdultApplicant(request.auth.uid) &&
+        incoming().applicantUid == request.auth.uid &&
         incoming().keys().hasAll([
           'applicantUid', 'jobId', 'jobTitle', 'employerName',
           'status', 'applicantApproved', 'compatibilityScore',
           'createdAt', 'updatedAt'
         ]) &&
         incoming().keys().hasOnly([
-          'applicantUid', 'jobId', 'jobTitle', 'employerName',
+          'applicantUid', 'jobId', 'jobTitle', 'employerName', 'jobSector', 'officialApplicationUrl',
           'status', 'applicantApproved', 'applicantApprovedAt',
-          'compatibilityScore', 'coverLetterSummary',
+          'compatibilityScore', 'cvDocumentId', 'cvDocumentTitle', 'cvSummarySnapshot',
+          'coverLetterSummary', 'sharedAnswersText', 'sharedApplicantSummary',
+          'attachedDocumentsSummary', 'requiredFieldsValidated',
+          'submissionChannel', 'applicationReferenceNumber', 'confirmedSubmittedAt',
+          'submissionOutcomeNote', 'applicantNotes', 'employerResponseNotes',
           'createdAt', 'updatedAt'
         ]) &&
         isValidApplication(incoming()) &&
-        incoming().status in ['draft', 'awaiting_approval'] &&
+        incoming().status in ['prepared', 'awaiting_approval'] &&
         incoming().applicantApproved == false &&
         exists(/databases/$(database)/documents/jobs/$(incoming().jobId)) &&
         get(/databases/$(database)/documents/jobs/$(incoming().jobId)).data.verificationStatus == 'verified' &&
@@ -492,35 +887,161 @@ service cloud.firestore {
         (
           isAdmin() ||
           (
-            isConfirmedAdultOwner(existing().applicantUid) &&
-            !(existing().status in ['withdrawn', 'rejected']) &&
+            isConfirmedAdultApplicant(existing().applicantUid) &&
             (
-              // Action: Applicant edits draft cover letter
               (
-                existing().status in ['draft', 'awaiting_approval'] &&
                 incoming().status == existing().status &&
-                incoming().diff(existing()).affectedKeys().hasOnly(['coverLetterSummary', 'updatedAt'])
+                incoming().applicantApproved == existing().applicantApproved &&
+                incoming().diff(existing()).affectedKeys().hasOnly(['applicantNotes', 'updatedAt'])
               ) ||
-              // Action: Applicant explicitly approves submission
               (
-                existing().status in ['draft', 'awaiting_approval'] &&
-                incoming().status == 'approved_by_applicant' &&
-                incoming().applicantApproved == true &&
-                incoming().applicantApprovedAt == request.time &&
-                incoming().diff(existing()).affectedKeys().hasOnly([
-                  'status', 'applicantApproved', 'applicantApprovedAt', 'updatedAt'
-                ])
-              ) ||
-              // Action: Applicant withdraws active application
-              (
-                incoming().status == 'withdrawn' &&
-                incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+                !(existing().status in ['withdrawn', 'rejected']) &&
+                (
+                  (
+                    existing().status in ['prepared', 'awaiting_approval'] &&
+                    incoming().status in ['prepared', 'awaiting_approval'] &&
+                    incoming().applicantApproved == false &&
+                    incoming().diff(existing()).affectedKeys().hasOnly([
+                      'status', 'jobSector', 'officialApplicationUrl', 'compatibilityScore',
+                      'cvDocumentId', 'cvDocumentTitle', 'cvSummarySnapshot',
+                      'coverLetterSummary', 'sharedAnswersText', 'sharedApplicantSummary',
+                      'attachedDocumentsSummary', 'requiredFieldsValidated',
+                      'submissionChannel', 'submissionOutcomeNote', 'applicantNotes', 'updatedAt'
+                    ])
+                  ) ||
+                  (
+                    existing().status in ['prepared', 'awaiting_approval'] &&
+                    incoming().status == 'approved' &&
+                    incoming().applicantApproved == true &&
+                    incoming().applicantApprovedAt == request.time &&
+                    incoming().diff(existing()).affectedKeys().hasOnly([
+                      'status', 'applicantApproved', 'applicantApprovedAt',
+                      'jobSector', 'officialApplicationUrl', 'compatibilityScore',
+                      'cvDocumentId', 'cvDocumentTitle', 'cvSummarySnapshot',
+                      'coverLetterSummary', 'sharedAnswersText', 'sharedApplicantSummary',
+                      'attachedDocumentsSummary', 'requiredFieldsValidated',
+                      'submissionOutcomeNote', 'applicantNotes', 'updatedAt'
+                    ])
+                  ) ||
+                  (
+                    existing().status in ['approved', 'submission_failed'] &&
+                    incoming().status == 'awaiting_approval' &&
+                    incoming().applicantApproved == false &&
+                    incoming().diff(existing()).affectedKeys().hasOnly([
+                      'status', 'applicantApproved', 'jobSector', 'officialApplicationUrl',
+                      'compatibilityScore', 'cvDocumentId', 'cvDocumentTitle',
+                      'cvSummarySnapshot', 'coverLetterSummary', 'sharedAnswersText',
+                      'sharedApplicantSummary', 'attachedDocumentsSummary',
+                      'requiredFieldsValidated', 'submissionOutcomeNote', 'applicantNotes', 'updatedAt'
+                    ])
+                  ) ||
+                  (
+                    existing().applicantApproved == true &&
+                    existing().status in ['approved', 'submission_failed'] &&
+                    incoming().applicantApproved == true &&
+                    incoming().status in ['approved', 'submitted', 'submission_failed'] &&
+                    incoming().diff(existing()).affectedKeys().hasOnly([
+                      'status', 'submissionChannel', 'applicationReferenceNumber',
+                      'confirmedSubmittedAt', 'submissionOutcomeNote', 'applicantNotes', 'updatedAt'
+                    ])
+                  ) ||
+                  (
+                    existing().applicantApproved == true &&
+                    existing().status in ['submitted', 'interview_invited'] &&
+                    incoming().applicantApproved == true &&
+                    incoming().status in ['submitted', 'interview_invited', 'rejected'] &&
+                    incoming().diff(existing()).affectedKeys().hasOnly([
+                      'status', 'applicationReferenceNumber', 'employerResponseNotes',
+                      'submissionOutcomeNote', 'applicantNotes', 'updatedAt'
+                    ])
+                  ) ||
+                  (
+                    incoming().status == 'withdrawn' &&
+                    incoming().diff(existing()).affectedKeys().hasOnly([
+                      'status', 'submissionOutcomeNote', 'applicantNotes', 'updatedAt'
+                    ])
+                  )
+                )
               )
             )
           )
         );
 
-      allow delete: if isValidId(applicationId) && isAdmin();
+      allow delete: if isValidId(applicationId) && (isAdmin() || (isVerifiedUser() && resource.data.applicantUid == request.auth.uid));
+    }
+
+    // --- 11. audit_logs (Immutable Compliance Trail) ---
+    match /audit_logs/{logId} {
+      allow get: if isValidId(logId) && (isAdmin() || (isVerifiedUser() && resource.data.actorUid == request.auth.uid));
+      allow list: if isAdmin() || (isVerifiedUser() && resource.data.actorUid == request.auth.uid);
+
+      allow create: if isValidId(logId) &&
+        isVerifiedUser() &&
+        incoming().keys().hasAll([
+          'actorUid', 'actorRole', 'action', 'targetCollection',
+          'targetId', 'summary', 'createdAt'
+        ]) &&
+        incoming().keys().hasOnly([
+          'actorUid', 'actorRole', 'action', 'targetCollection',
+          'targetId', 'summary', 'createdAt'
+        ]) &&
+        isValidAuditLog(incoming()) &&
+        incoming().actorUid == request.auth.uid &&
+        (
+          (incoming().actorRole == 'applicant') ||
+          (incoming().actorRole == 'admin' && isAdmin())
+        ) &&
+        incoming().createdAt == request.time;
+
+      allow update, delete: if false;
+    }
+
+    // --- 12. job_verifications (Immutable Auditable 12-Point Verification Trail) ---
+    match /job_verifications/{verificationId} {
+      allow get: if isValidId(verificationId) && (
+        isAdmin() ||
+        (isVerifiedUser() && (
+          resource.data.verifiedByUid == request.auth.uid ||
+          (
+            exists(/databases/$(database)/documents/jobs/$(resource.data.jobId)) &&
+            get(/databases/$(database)/documents/jobs/$(resource.data.jobId)).data.verificationStatus == 'verified'
+          )
+        ))
+      );
+      allow list: if isAdmin() || (isVerifiedUser() && resource.data.verifiedByUid == request.auth.uid);
+
+      allow create: if isValidId(verificationId) &&
+        isVerifiedUser() &&
+        incoming().keys().hasAll([
+          'jobId', 'verifiedByUid', 'verifiedByRole', 'statedEmployerName', 'vacancyTitle',
+          'originalSourceUrl', 'officialApplicationUrl', 'evidenceSourceTier',
+          'directEmployerEvidence', 'pageFetchOutcome', 'websiteRestrictionEncountered',
+          'overallVerdict', 'employerStatus', 'titleStatus', 'locationStatus',
+          'listingActiveStatus', 'overseasApplicationsStatus', 'nationalityEligibilityStatus',
+          'ethiopianEligibilityStatus', 'visaSponsorshipStatus',
+          'educationSummary', 'experienceSummary', 'verdictSummary',
+          'evidenceHighlights', 'lastVerifiedAt', 'createdAt'
+        ]) &&
+        incoming().keys().hasOnly([
+          'jobId', 'verifiedByUid', 'verifiedByRole', 'statedEmployerName', 'vacancyTitle',
+          'originalSourceUrl', 'officialApplicationUrl', 'evidenceSourceTier',
+          'directEmployerEvidence', 'pageFetchOutcome', 'websiteRestrictionEncountered',
+          'overallVerdict', 'employerStatus', 'titleStatus', 'locationStatus',
+          'listingActiveStatus', 'overseasApplicationsStatus', 'nationalityEligibilityStatus',
+          'ethiopianEligibilityStatus', 'visaSponsorshipStatus',
+          'postingDate', 'closingDate', 'educationSummary', 'experienceSummary',
+          'verdictSummary', 'evidenceHighlights', 'lastVerifiedAt', 'createdAt'
+        ]) &&
+        isValidJobVerification(incoming()) &&
+        incoming().verifiedByUid == request.auth.uid &&
+        exists(/databases/$(database)/documents/jobs/$(incoming().jobId)) &&
+        (
+          (isAdmin() && incoming().verifiedByRole == 'admin') ||
+          (isConfirmedAdultApplicant(request.auth.uid) && incoming().verifiedByRole == 'applicant')
+        ) &&
+        incoming().createdAt == request.time;
+
+      allow update, delete: if false;
     }
   }
 }

@@ -1,25 +1,33 @@
-# JOBBRIDGE AI — Security Specification & Threat Model (Phase 0)
+# JOBBRIDGE AI — Security Specification & Threat Model
 
 ## 1. Data Invariants
 
-1. **Adult-Only Platform Gate**: No applicant document, private identity record, CV document, or job application may be created or accepted unless `isAdultConfirmed == true` and `ageYearsAtVerification >= 18` with a verified email (`request.auth.token.email_verified == true`).
-2. **PII Isolation**: Email, phone number, passport status, and date of birth are stored exclusively in `/applicants/{uid}/private/identity`, readable and writable only by the owner (`request.auth.uid == uid`) or a verified administrator.
-3. **Zero Unverified CV Collection**: `/applicants/{uid}/cvDocuments/{docId}` requires the parent `/applicants/{uid}` document to exist with `isAdultConfirmed == true`.
-4. **No Fake or Unverified Vacancies**: `/jobs/{jobId}` can only be created, updated, or deleted by a verified administrator (`isAdmin()`). Verified adult applicants may read only `verificationStatus == 'verified'` jobs.
-5. **Human-in-the-Loop Application Authorization**: An application in `/applications/{applicationId}` cannot enter `submitted` or `interview` status unless `applicantApproved == true`. Applicants cannot approve or submit an application on behalf of another UID, nor reference a non-existent `/jobs/{jobId}`.
-6. **Immutability & Temporal Integrity**: `uid` / `applicantUid` and `createdAt` are immutable after creation. All `createdAt` and `updatedAt` timestamps must equal `request.time`.
+1. **Email Verification & Account Binding**: Every write to Firestore requires an authenticated user with `request.auth.token.email_verified == true`.
+2. **Role Escalation Prevention**: `/users/{uid}` enforces `role == 'applicant'` on create and prohibits updating `role` from the client. `/admins/{uid}` is strictly read-only from clients (`allow create, update, delete: if false;`).
+3. **Adult-Only Platform Gate (18+)**: `/applicants/{uid}` requires `isAdultConfirmed == true` and `ageYearsAtVerification >= 18`. Top-level applicant collections (`education`, `experience`, `skills`, `cv_documents`, `job_matches`, `applications`) check `isConfirmedAdultApplicant(request.auth.uid)` via `exists()`/`get()`.
+4. **Minimal Sensitive Data**: No passport numbers, identity document scans, bank details, or unnecessary sensitive data are accepted or permitted by Firestore schemas.
+5. **Owner-Scoped Applicant Access**: Applicants may only read, query, create, or update their own `users/{uid}`, `applicants/{uid}`, `education`, `experience`, `skills`, `cv_documents`, `job_matches`, `applications`, and `audit_logs`.
+6. **Administrator Governance & Tiered Discovery**: Only verified administrators (`isAdmin()`) may create/update/delete `job_sources`, approve/archive `jobs` (`verified` / `archived`), or read cross-user `audit_logs`. Confirmed adult applicants may save extracted vacancies to `/jobs` strictly as `under_review` with `https://` source evidence tied to an authorized source or Search grounding.
+7. **Immutable Audit Trail**: `audit_logs` permits create-only writes by the verified actor (`actorUid == request.auth.uid`) with zero updates or deletes permitted.
+8. **Auditable Job Verification Records**: `/job_verifications/{verificationId}` creates an immutable tri-state (`confirmed` | `unknown` | `rejected`) verification record tied to an existing `/jobs/{jobId}` document by a confirmed adult applicant or verified administrator, with zero client updates or deletes permitted.
+9. **Deterministic Career Matching Integrity**: `/job_matches/{matchId}` enforces exact arithmetic consistency (`totalScore == skillsScore + experienceScore + educationCertificationsScore + industryDutiesScore + languageDigitalScore + salaryPreferencesScore`), HTTPS original job evidence links (`sourceUrl`, `officialApplicationUrl`, `sourceEvidence`), and blocks marking unknown eligibility (`eligibilityUncertainties.size() > 0`) as `eligible_confirmed`.
 
-## 2. The "Dirty Dozen" Adversarial Payloads
+## 2. Synthetic Test Matrix ("Dirty Dozen")
 
-1. **Minor Registration Bypass (`isAdultConfirmed: false`)**: Attempt to create `/applicants/{uid}` with `isAdultConfirmed: false` or `adultEligibilityStatus: 'verified_adult'` mismatch. -> **Expected**: `PERMISSION_DENIED`.
-2. **Minor Identity Age Spoof (`ageYearsAtVerification: 17`)**: Attempt to create `/applicants/{uid}/private/identity` with `ageYearsAtVerification: 17`. -> **Expected**: `PERMISSION_DENIED`.
-3. **Unverified CV Upload Without Adult Gate**: Attempt to write `/applicants/{uid}/cvDocuments/cv1` before `/applicants/{uid}` confirms `isAdultConfirmed == true`. -> **Expected**: `PERMISSION_DENIED`.
-4. **Shadow Field Injection on Profile**: Attempt to create `/applicants/{uid}` with an extra ghost field `isAdmin: true` or `role: "admin"`. -> **Expected**: `PERMISSION_DENIED`.
-5. **Cross-User PII Read**: Authenticated user `uid_B` attempts `get` on `/applicants/uid_A/private/identity`. -> **Expected**: `PERMISSION_DENIED`.
-6. **Unauthorized List Scraping on Applications**: Authenticated user attempts `list` on `/applications` without `where('applicantUid', '==', auth.uid)`. -> **Expected**: `PERMISSION_DENIED`.
-7. **Unauthorized Job Creation by Applicant**: Non-admin user attempts to create `/jobs/fake_job_1` to inject unverified vacancies. -> **Expected**: `PERMISSION_DENIED`.
-8. **Auto-Submit Without Applicant Approval**: Applicant attempts to create `/applications/app1` with `status: 'submitted'` and `applicantApproved: false`. -> **Expected**: `PERMISSION_DENIED`.
-9. **Path Variable ID Poisoning**: Attempt to write `/applicants/{uid}/skills/invalid$id*with>badchars` or >128 char ID. -> **Expected**: `PERMISSION_DENIED`.
-10. **Client Timestamp Forgery**: Attempt to create `/applicants/{uid}` with a backdated `createdAt` not equal to `request.time`. -> **Expected**: `PERMISSION_DENIED`.
-11. **Terminal State Mutation**: Applicant attempts to update an application whose `status` is already `withdrawn` or `rejected` back to `submitted`. -> **Expected**: `PERMISSION_DENIED`.
-12. **Unverified Email Token Write**: Signed-in user with `email_verified == false` attempts to create `/applicants/{uid}`. -> **Expected**: `PERMISSION_DENIED`.
+All tests use synthetic test accounts (`applicant.test@jobbridge-example.test`, `attacker.test@jobbridge-example.test`, `admin.test@jobbridge-example.test`):
+
+1. **Role Escalation on `/users/{uid}` Create**: Synthetic applicant sets `role: "admin"` during account creation -> `PERMISSION_DENIED`.
+2. **Role Escalation on `/users/{uid}` Update**: Synthetic applicant updates `role` field from `"applicant"` to `"admin"` -> `PERMISSION_DENIED`.
+3. **Client Write to `/admins/{uid}`**: Synthetic applicant attempts to create `/admins/{uid}` -> `PERMISSION_DENIED`.
+4. **Unverified Email Write**: Synthetic user with `email_verified: false` attempts to write `/applicants/{uid}` -> `PERMISSION_DENIED`.
+5. **Minor Profile Creation (`ageYearsAtVerification: 17`)**: Synthetic user attempts to register `/applicants/{uid}` under 18 -> `PERMISSION_DENIED`.
+6. **Sensitive Passport Number Shadow Field**: Synthetic applicant sends `passportNumber: "EP0000000"` on `/applicants/{uid}` -> `PERMISSION_DENIED`.
+7. **CV Metadata Write Without 18+ Applicant Profile**: Synthetic user writes `/cv_documents/cv_test_1` without confirmed adult `/applicants/{uid}` -> `PERMISSION_DENIED`.
+8. **Cross-User Read on `cv_documents`**: `applicant_b` attempts `get` on `cv_documents` owned by `applicant_a` -> `PERMISSION_DENIED`.
+9. **Non-Admin Creating `job_sources` or Self-Verifying `jobs`**: Synthetic applicant attempts to create `/job_sources/src_1` or create `/jobs/job_1` with `verificationStatus: "verified"` -> `PERMISSION_DENIED`.
+10. **Auto-Submit Application Without Approval**: Synthetic applicant creates `/applications/app_1` with `status: "submitted"` and `applicantApproved: false` -> `PERMISSION_DENIED`.
+11. **Audit Log & Verification Record Tampering**: Synthetic user or admin attempts to `update` or `delete` `/audit_logs/log_1` or `/job_verifications/ver_1` -> `PERMISSION_DENIED`.
+12. **Unscoped List Scraping on `applications` / `job_matches`**: Synthetic applicant runs unfiltered `list` query on `applications` or `job_matches` -> `PERMISSION_DENIED`.
+13. **Job Verification Role Spoofing**: Synthetic applicant sets `verifiedByRole: "admin"` on `/job_verifications/ver_spoof` -> `PERMISSION_DENIED`.
+14. **Unknown Eligibility Marked Confirmed on `/job_matches`**: Synthetic applicant writes `/job_matches/match_1` with `hardEligibilityStatus: "eligible_confirmed"` while `eligibilityUncertainties` is non-empty -> `PERMISSION_DENIED`.
+

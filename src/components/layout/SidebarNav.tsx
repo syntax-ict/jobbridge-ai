@@ -1,3 +1,4 @@
+import { useEffect, useRef, type RefObject } from 'react';
 import { X } from 'lucide-react';
 import type { NavModuleId } from '../../shared/types.ts';
 import { NAV_ITEMS } from './navigationConfig.ts';
@@ -9,6 +10,7 @@ interface SidebarNavProps {
   isAdultVerified: boolean;
   mobileOpen: boolean;
   onCloseMobile: () => void;
+  restoreFocusRef?: RefObject<HTMLButtonElement | null>;
 }
 
 const SECTIONS: Array<'Workspace' | 'Career Intelligence' | 'Applications' | 'Governance'> = [
@@ -25,23 +27,51 @@ export function SidebarNav({
   isAdultVerified,
   mobileOpen,
   onCloseMobile,
+  restoreFocusRef,
 }: SidebarNavProps) {
+  const closeButtonRef = useRef<HTMLButtonElement>(null);
+  const wasOpenRef = useRef(false);
+
+  useEffect(() => {
+    if (mobileOpen) {
+      wasOpenRef.current = true;
+      const frame = requestAnimationFrame(() => {
+        closeButtonRef.current?.focus();
+      });
+      const handleKeyDown = (event: KeyboardEvent) => {
+        if (event.key === 'Escape') {
+          onCloseMobile();
+        }
+      };
+      window.addEventListener('keydown', handleKeyDown);
+      return () => {
+        cancelAnimationFrame(frame);
+        window.removeEventListener('keydown', handleKeyDown);
+      };
+    } else if (wasOpenRef.current) {
+      wasOpenRef.current = false;
+      restoreFocusRef?.current?.focus();
+    }
+    return undefined;
+  }, [mobileOpen, onCloseMobile, restoreFocusRef]);
+
   const handleSelect = (id: NavModuleId) => {
     onSelectModule(id);
     onCloseMobile();
   };
 
-  const navContent = (
+  const navContent = (isMobileDrawer: boolean) => (
     <div className="flex flex-col h-full bg-white border-r border-slate-200">
       <div className="h-16 px-5 flex items-center justify-between border-b border-slate-200 shrink-0">
         <span className="font-display text-base font-bold tracking-tight text-slate-900 whitespace-nowrap">
           JOBBRIDGE AI
         </span>
         <button
+          ref={isMobileDrawer ? closeButtonRef : undefined}
           type="button"
           onClick={onCloseMobile}
           aria-label="Close navigation menu"
-          className="lg:hidden p-2 text-slate-500 hover:text-slate-900 rounded-md"
+          className="lg:hidden p-2 text-slate-600 hover:text-slate-900 rounded-md cursor-pointer"
         >
           <X className="w-4 h-4" aria-hidden="true" />
         </button>
@@ -104,18 +134,24 @@ export function SidebarNav({
   return (
     <>
       <aside className="hidden lg:block w-[260px] shrink-0 h-screen sticky top-0">
-        {navContent}
+        {navContent(false)}
       </aside>
 
       {mobileOpen && (
-        <div className="fixed inset-0 z-50 lg:hidden flex">
+        <div
+          id="mobile-workspace-drawer"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Workspace navigation menu"
+          className="fixed inset-0 z-50 lg:hidden flex"
+        >
           <div
             className="fixed inset-0 bg-slate-900/40"
             onClick={onCloseMobile}
             aria-hidden="true"
           />
           <aside className="relative z-10 w-[260px] max-w-[85vw] h-full">
-            {navContent}
+            {navContent(true)}
           </aside>
         </div>
       )}
